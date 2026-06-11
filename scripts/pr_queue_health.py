@@ -90,16 +90,45 @@ def _bounty_refs(raw: dict[str, Any]) -> list[int]:
     return sorted(found_refs)
 
 
+def _first_present(raw: dict[str, Any], *names: str) -> Any:
+    for name in names:
+        if name in raw:
+            return raw.get(name)
+    return None
+
+
+def _int_or_none(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _remaining_awards(raw: dict[str, Any]) -> int | None:
+    effective = _first_present(raw, "effective_awards_remaining", "effectiveAwardsRemaining")
+    if effective is not None:
+        return _int_or_none(effective)
+    return _int_or_none(_first_present(raw, "awards_remaining", "awardsRemaining"))
+
+
 def _is_open_bounty(raw: dict[str, Any]) -> bool:
     state = str(raw.get("state") or "").lower()
-    remaining = raw.get("awards_remaining", raw.get("awardsRemaining"))
     if state and state != "open":
         return False
+    remaining = _remaining_awards(raw)
     if remaining is not None:
-        try:
-            return int(remaining) > 0
-        except (TypeError, ValueError):
-            return False
+        return remaining > 0
+    if (
+        _first_present(
+            raw,
+            "awards_remaining",
+            "awardsRemaining",
+            "effective_awards_remaining",
+            "effectiveAwardsRemaining",
+        )
+        is not None
+    ):
+        return False
     return state == "open"
 
 

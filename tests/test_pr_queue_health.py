@@ -255,6 +255,57 @@ def test_pr_queue_health_flags_open_issue_without_live_bounty_signals() -> None:
     )
 
 
+def test_pr_queue_health_prefers_effective_capacity_when_present() -> None:
+    live_comment = {"body": "Reserved on MergeWork: https://mrwk.online/bounties/310"}
+    report = analyze_queue(
+        {
+            "bounties": [
+                {
+                    "number": 310,
+                    "state": "OPEN",
+                    "awards_remaining": 8,
+                    "effective_awards_remaining": 0,
+                    "labels": [{"name": "mrwk:bounty"}],
+                    "comments": [live_comment],
+                },
+                {
+                    "number": 311,
+                    "state": "OPEN",
+                    "awards_remaining": 0,
+                    "effective_awards_remaining": 2,
+                    "labels": [{"name": "mrwk:bounty"}],
+                    "comments": [live_comment],
+                },
+            ],
+            "pull_requests": [
+                {
+                    "number": 1,
+                    "title": "Effective capacity exhausted",
+                    "body": "Bounty #310",
+                    "merge_state": "clean",
+                    "labels": [],
+                },
+                {
+                    "number": 2,
+                    "title": "Effective capacity open",
+                    "body": "Bounty #311",
+                    "merge_state": "clean",
+                    "labels": [],
+                },
+            ],
+        }
+    )
+
+    assert report["summary"]["open_bounties"] == 1
+    assert report["summary"]["live_bounties"] == 1
+    assert report["summary"]["closed_or_exhausted_bounties"] == 1
+    assert report["summary"]["closed_bounty_references"] == 1
+    assert report["closed_bounty_references"][0]["pull_request"] == 1
+    assert report["closed_bounty_references"][0]["detail"] == (
+        "Referenced bounty #310 is not payable"
+    )
+
+
 def test_pr_queue_health_keeps_legacy_fixture_open_bounty_compatibility() -> None:
     report = analyze_queue(
         {
