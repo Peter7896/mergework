@@ -222,6 +222,20 @@ verification, fixed-supply conservation verification, and
 proposal or include pending proposals as committed ledger state, and they are
 not a bridge, exchange, off-ramp, redemption mechanism, or price signal.
 
+Phase 2B snapshots also include `account_merkle`, an anchor-bound Merkle summary
+for the sorted account balances. The summary uses
+`sha256-tagged-canonical-json-v1`, integer microunit balances, and the latest
+ledger sequence plus latest entry hash as the root binding. The root is
+independent of `generated_at` and `source` metadata, so two exports from the
+same committed ledger state produce the same account root.
+
+Use `app.ledger.snapshot.account_balance_proof(snapshot, account)` to generate a
+single account proof and
+`app.ledger.snapshot.verify_account_balance_proof(proof)` to verify it. Proofs
+are read-only evidence for one account balance in one anchored snapshot; they do
+not mutate balances, replay proposals, authorize transfers, or imply a bridge,
+exchange, off-ramp, redemption mechanism, custody, or price claim.
+
 ## MCP Endpoint
 
 The MCP JSON-RPC endpoint is `POST /mcp`.
