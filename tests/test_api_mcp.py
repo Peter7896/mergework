@@ -14,6 +14,23 @@ from app.serializers import public_utc_timestamp
 from app.treasury import propose_treasury_action
 
 
+def _mcp_tool_call(client: TestClient, name: str, arguments: dict[str, object]) -> dict:
+    return client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 100,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        },
+    ).json()
+
+
+def _mcp_tools_by_name(client: TestClient) -> dict[str, dict]:
+    tools = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).json()
+    return {tool["name"]: tool for tool in tools["result"]["tools"]}
+
+
 def test_health_status_and_bounty_api(sqlite_url: str) -> None:
     create_schema(sqlite_url)
     with session_scope(sqlite_url) as session:
@@ -377,6 +394,26 @@ def test_mcp_tools_list_and_call(sqlite_url: str) -> None:
     assert balance_schema["additionalProperties"] is False
     assert balance_schema["properties"]["account"]["minLength"] == 1
     assert "github:<login>" in balance_schema["properties"]["account"]["description"]
+    tools_by_name = {tool["name"]: tool for tool in tools["result"]["tools"]}
+    expected_structured_tools = {
+        "list_bounties",
+        "get_bounty",
+        "list_bounty_attempts",
+        "register_wallet",
+        "get_wallet",
+        "submit_wallet_transfer",
+        "get_ledger_entry",
+        "get_proof",
+        "submit_work_proof",
+    }
+    for tool_name in expected_structured_tools:
+        assert "outputSchema" in tools_by_name[tool_name]
+    assert tools_by_name["list_bounties"]["outputSchema"]["type"] == "array"
+    assert tools_by_name["get_bounty"]["outputSchema"]["properties"]["issue_number"]["minimum"] == 1
+    assert (
+        tools_by_name["list_bounty_attempts"]["outputSchema"]["properties"]["attempts"]["type"]
+        == "array"
+    )
 
     balance = client.post(
         "/mcp",
@@ -390,6 +427,48 @@ def test_mcp_tools_list_and_call(sqlite_url: str) -> None:
     assert balance["result"]["content"][0]["type"] == "text"
     assert "100000000" in balance["result"]["content"][0]["text"]
     assert "structuredContent" not in balance["result"]
+
+
+def test_mcp_structured_outputs_match_text_json_and_declared_schema(
+    sqlite_url: str,
+) -> None:
+    create_schema(sqlite_url)
+    with session_scope(sqlite_url) as session:
+        ensure_genesis(session)
+        bounty = create_bounty(
+            session,
+            repo="ramimbo/mergework",
+            issue_number=946,
+            issue_url="https://github.com/ramimbo/mergework/issues/946",
+            title="MCP structured output",
+            reward_mrwk="150",
+            max_awards=2,
+            acceptance="Publish structured MCP outputs with conformance coverage.",
+        )
+        bounty_id = bounty.id
+
+    client = TestClient(create_app(database_url=sqlite_url, webhook_secret="secret"))
+    tools_by_name = _mcp_tools_by_name(client)
+
+    cases = [
+        ("list_bounties", {"status": "open"}, list),
+        ("get_bounty", {"bounty_id": bounty_id}, dict),
+        ("list_bounty_attempts", {"bounty_id": bounty_id}, dict),
+        ("get_ledger_entry", {"sequence": 1}, dict),
+        ("submit_work_proof", {"bounty_id": bounty_id, "format": "json"}, dict),
+    ]
+    for name, arguments, expected_type in cases:
+        result = _mcp_tool_call(client, name, arguments)["result"]
+        structured = result["structuredContent"]
+        assert json.loads(result["content"][0]["text"]) == structured
+        assert isinstance(structured, expected_type)
+        output_schema = tools_by_name[name]["outputSchema"]
+        assert output_schema["type"] == ("array" if expected_type is list else "object")
+
+    list_schema = tools_by_name["list_bounties"]["outputSchema"]
+    assert {"issue_number", "submission_requirements"}.issubset(list_schema["items"]["properties"])
+    work_proof_schema = tools_by_name["submit_work_proof"]["outputSchema"]
+    assert {"bounty_id", "can_submit", "safety_rules"}.issubset(work_proof_schema["properties"])
 
 
 def test_mcp_initialize_returns_server_capabilities(sqlite_url: str) -> None:

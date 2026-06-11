@@ -321,6 +321,8 @@ backward-compatible JSON string in `result.content[0].text` and parsed
 `result.structuredContent`. Prefer `structuredContent` when present, and fall
 back to text for human-readable responses such as balances or not-found
 messages.
+`tools/list` also declares `outputSchema` for structured tools so clients can
+validate or type results before calling them.
 
 ## Contribution Rules
 

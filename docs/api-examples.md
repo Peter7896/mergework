@@ -851,6 +851,8 @@ backward-compatible JSON string in `result.content[0].text` and the parsed
 payload in `result.structuredContent`. Prefer `structuredContent` when present;
 fall back to text for human-readable responses such as balances and not-found
 messages.
+`tools/list` also declares `outputSchema` for structured tools so clients can
+validate or type results before calling them.
 
 Successful MCP transfer responses expose the transfer hash, ledger sequence,
 addresses, amount, nonce, memo, and timestamp in that JSON payload:

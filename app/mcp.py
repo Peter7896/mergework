@@ -13,6 +13,141 @@ MCPToolHandler = Callable[[str, str, dict[str, Any]], str | dict[str, Any]]
 MCP_PROTOCOL_VERSION = "2025-06-18"
 MCP_SERVER_INFO = {"name": "mergework", "version": "0.1.0"}
 
+
+def _object_schema(properties: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "additionalProperties": True,
+        "properties": properties,
+    }
+
+
+MRWK_AMOUNT_SCHEMA = {
+    "type": "string",
+    "description": "Decimal MRWK amount.",
+}
+
+BOUNTY_SCHEMA = _object_schema(
+    {
+        "id": {"type": "integer", "minimum": 1},
+        "repo": {"type": "string"},
+        "issue_number": {"type": "integer", "minimum": 1},
+        "issue_url": {"type": "string", "format": "uri"},
+        "title": {"type": "string"},
+        "reward_mrwk": MRWK_AMOUNT_SCHEMA,
+        "max_awards": {"type": "integer", "minimum": 1},
+        "awards_paid": {"type": "integer", "minimum": 0},
+        "awards_remaining": {"type": "integer", "minimum": 0},
+        "effective_awards_remaining": {"type": "integer", "minimum": 0},
+        "availability_state": {"type": "string"},
+        "submission_requirements": {
+            "type": "object",
+            "additionalProperties": True,
+        },
+        "status": {"type": "string"},
+        "acceptance": {"type": "string"},
+    }
+)
+
+BOUNTY_LIST_SCHEMA = {"type": "array", "items": BOUNTY_SCHEMA}
+
+BOUNTY_ATTEMPT_SCHEMA = _object_schema(
+    {
+        "id": {"type": "integer", "minimum": 1},
+        "bounty_id": {"type": "integer", "minimum": 1},
+        "submitter_account": {"type": "string"},
+        "source_url": {"type": "string", "nullable": True},
+        "status": {"type": "string"},
+        "expires_at": {"type": "string"},
+        "created_at": {"type": "string"},
+        "updated_at": {"type": "string"},
+    }
+)
+
+BOUNTY_ATTEMPT_LIST_SCHEMA = _object_schema(
+    {
+        "bounty_id": {"type": "integer", "minimum": 1},
+        "issue_number": {"type": "integer", "minimum": 1},
+        "status": {"type": "string"},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "attempts": {"type": "array", "items": BOUNTY_ATTEMPT_SCHEMA},
+    }
+)
+
+WALLET_SCHEMA = _object_schema(
+    {
+        "address": {"type": "string"},
+        "public_key_hex": {"type": "string"},
+        "label": {"type": "string", "nullable": True},
+        "github_login": {"type": "string", "nullable": True},
+        "balance_mrwk": MRWK_AMOUNT_SCHEMA,
+        "nonce": {"type": "integer", "minimum": 0},
+        "next_nonce": {"type": "integer", "minimum": 1},
+        "created_at": {"type": "string"},
+    }
+)
+
+WALLET_TRANSFER_SCHEMA = _object_schema(
+    {
+        "hash": {"type": "string"},
+        "type": {"type": "string"},
+        "ledger_sequence": {"type": "integer", "minimum": 1},
+        "from_address": {"type": "string"},
+        "to_address": {"type": "string"},
+        "amount_mrwk": MRWK_AMOUNT_SCHEMA,
+        "nonce": {"type": "integer", "minimum": 1},
+        "memo": {"type": "string", "nullable": True},
+        "created_at": {"type": "string"},
+    }
+)
+
+LEDGER_ENTRY_SCHEMA = _object_schema(
+    {
+        "sequence": {"type": "integer", "minimum": 1},
+        "type": {"type": "string"},
+        "from": {"type": "string", "nullable": True},
+        "to": {"type": "string"},
+        "amount_mrwk": MRWK_AMOUNT_SCHEMA,
+        "reference": {"type": "string", "nullable": True},
+        "previous_hash": {"type": "string", "nullable": True},
+        "entry_hash": {"type": "string"},
+        "proof_hash": {"type": "string", "nullable": True},
+        "created_at": {"type": "string"},
+    }
+)
+
+PROOF_SCHEMA = _object_schema(
+    {
+        "hash": {"type": "string"},
+        "kind": {"type": "string"},
+        "ledger_sequence": {"type": "integer", "minimum": 1},
+        "bounty_id": {"type": "integer", "nullable": True},
+        "submission_id": {"type": "integer", "nullable": True},
+        "created_at": {"type": "string"},
+        "proof": {"type": "object", "additionalProperties": True},
+    }
+)
+
+WORK_PROOF_GUIDANCE_SCHEMA = _object_schema(
+    {
+        "bounty_id": {"type": "integer", "nullable": True},
+        "issue_number": {"type": "integer", "nullable": True},
+        "status": {"type": "string"},
+        "availability": {"type": "string"},
+        "can_submit": {"type": "boolean"},
+        "repository": {"type": "string", "nullable": True},
+        "issue_url": {"type": "string", "nullable": True},
+        "title": {"type": "string", "nullable": True},
+        "reward_mrwk": MRWK_AMOUNT_SCHEMA,
+        "available_mrwk": MRWK_AMOUNT_SCHEMA,
+        "submission_requirements": {
+            "type": "object",
+            "additionalProperties": True,
+        },
+        "safety_rules": {"type": "array", "items": {"type": "string"}},
+    }
+)
+
 MCP_TOOLS: list[dict[str, Any]] = [
     {
         "name": "list_bounties",
@@ -55,6 +190,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
             },
             "additionalProperties": False,
         },
+        "outputSchema": BOUNTY_LIST_SCHEMA,
     },
     {
         "name": "get_bounty",
@@ -99,6 +235,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "dependentRequired": {"repo": ["issue_number"]},
             "additionalProperties": False,
         },
+        "outputSchema": BOUNTY_SCHEMA,
     },
     {
         "name": "list_bounty_attempts",
@@ -150,6 +287,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "dependentRequired": {"repo": ["issue_number"]},
             "additionalProperties": False,
         },
+        "outputSchema": BOUNTY_ATTEMPT_LIST_SCHEMA,
     },
     {
         "name": "get_balance",
@@ -173,6 +311,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     {
         "name": "register_wallet",
         "description": "Register an MRWK wallet public key",
+        "outputSchema": WALLET_SCHEMA,
     },
     {
         "name": "get_wallet",
@@ -189,13 +328,23 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["address"],
             "additionalProperties": False,
         },
+        "outputSchema": WALLET_SCHEMA,
     },
     {
         "name": "submit_wallet_transfer",
         "description": "Submit a signed MRWK wallet transfer",
+        "outputSchema": WALLET_TRANSFER_SCHEMA,
     },
-    {"name": "get_ledger_entry", "description": "Get a ledger entry"},
-    {"name": "get_proof", "description": "Get a public proof by hash"},
+    {
+        "name": "get_ledger_entry",
+        "description": "Get a ledger entry",
+        "outputSchema": LEDGER_ENTRY_SCHEMA,
+    },
+    {
+        "name": "get_proof",
+        "description": "Get a public proof by hash",
+        "outputSchema": PROOF_SCHEMA,
+    },
     {
         "name": "submit_work_proof",
         "description": (
@@ -243,6 +392,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 {"if": {"required": ["bounty_id"]}, "then": {"not": {"required": ["repo"]}}},
             ],
         },
+        "outputSchema": WORK_PROOF_GUIDANCE_SCHEMA,
     },
 ]
 
